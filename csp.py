@@ -1,0 +1,170 @@
+from teams import (
+    TEAMS,
+    PROTECTED_RIVALRIES,
+    POSSIBLE_MATCHUPS,
+    NUM_TEAMS,
+    GAMES_PER_TEAM,
+    NUM_WEEKS,
+    TOTAL_GAMES
+)
+
+### CSP Initialization ###
+def create_variables():
+    # Create the CSP variables 
+    # Each variable represents a possible matchup between two Big Ten teams.
+    # just return a copy of the possible matchups list from teams
+    return POSSIBLE_MATCHUPS.copy()
+
+### Domain Generation ###
+def create_domains():
+    # Create the domain for every possible matchup.
+    # Each matchup can either:
+        # Be unscheduled (None)
+        # Be assigned a week with a home and away team
+    
+    # Use dictionary to store domains
+    domains = {}
+
+    for team1, team2 in POSSIBLE_MATCHUPS:
+        domain = [None]
+
+        for week in range(1, NUM_WEEKS + 1):
+            # team1 hosts team2
+            domain.append((week, team1, team2))
+
+            # team2 hosts team1
+            domain.append((week, team2, team1))
+
+        # Generates all possible domains for every possible matchup
+        domains[(team1, team2)] = domain
+
+    return domains
+
+### Constraint Checking ###
+def is_consistent(assignment):
+    # Check whether a partial assignment violates any hard scheduling constraints
+
+    # Track the number of games for each team
+    games_played = {team: 0 for team in TEAMS} # Creates a dictionary where every team (key) is given the value of 0
+
+    # Track home and away games (Same syntax as above)
+    home_games = {team: 0 for team in TEAMS}
+    away_games = {team: 0 for team in TEAMS}
+
+    # Track which teams are already playing each week
+    weekly_teams = set() # Create an empty set
+
+    for matchup, value in assignment.items():
+        # None means this matchup is not scheduled
+        if value is None:
+            continue
+
+        # Value assignment follows the structure: (week, home, away)
+        # Ex: (10, "OSU", "MICH") means Ohio State is hosting Michigan in week 10 of the conference schedule
+        week, home, away = value 
+
+        # Verify the assigned teams match the variable
+        if {home, away} != set(matchup):
+            return False
+
+        # Verify if the week is valid 
+        # Valid weeks are (1-10)
+        if week <= 0 or week > NUM_WEEKS:
+            return False
+
+        # Check whether either team already has a game scheduled during this week
+        if (home, week) in weekly_teams:
+            return False
+
+        # Check other direction
+        if (away, week) in weekly_teams:
+            return False
+
+        # Add these teams to set for the week
+        weekly_teams.add((home, week))
+        weekly_teams.add((away, week))
+
+        # Update game counts
+        games_played[home] += 1
+        games_played[away] += 1
+
+        home_games[home] += 1
+        away_games[away] += 1
+
+        # No team can exceed 9 total games
+        if games_played[home] > GAMES_PER_TEAM:
+            return False
+
+        if games_played[away] > GAMES_PER_TEAM:
+            return False
+
+        # With 9 games, each team must play 4 or 5 home games
+        # and 4 or 5 away games (should never exceed 5 for either)
+        if home_games[home] > 5 or away_games[home] > 5:
+            return False
+        if home_games[away] > 5 or away_games[away] > 5:
+            return False
+
+    # If this point is reached without triggering False, the partial assignment
+    # does not violate any hard constraints, return True
+    return True
+
+
+### Solution Validation ###
+def is_valid_solution(assignment):
+    # Check whether a complete assignment satisfies all hard scheduling constraints
+
+    # Make sure every possible matchup has an assignment
+    if set(assignment.keys()) != set(POSSIBLE_MATCHUPS):
+        return False
+
+    # Check all constraints that apply to partial schedules
+    if not is_consistent(assignment):
+        return False
+
+    # Count games and home/away games for each team
+    games_played = {team: 0 for team in TEAMS}
+    home_games = {team: 0 for team in TEAMS}
+    away_games = {team: 0 for team in TEAMS}
+
+    scheduled_matchups = set()
+
+    # Process every assigned matchup first
+    for matchup, value in assignment.items():
+        if value is None:
+            continue
+
+        week, home, away = value
+
+        games_played[home] += 1
+        games_played[away] += 1
+
+        home_games[home] += 1
+        away_games[away] += 1
+
+        scheduled_matchups.add(frozenset(matchup))
+
+    # Check each team's total games and home/away balance
+    for team in TEAMS:
+        if games_played[team] != GAMES_PER_TEAM:
+            return False
+
+        if home_games[team] not in (4, 5):
+            return False
+
+        if away_games[team] not in (4, 5):
+            return False
+
+    # Every protected rivalry must be scheduled
+    for rivalry in PROTECTED_RIVALRIES:
+        if frozenset(rivalry) not in scheduled_matchups:
+            return False
+
+    # Verify the total number of scheduled games
+    if sum(games_played.values()) // 2 != TOTAL_GAMES:
+        return False
+
+    return True
+
+
+        
