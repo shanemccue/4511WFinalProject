@@ -24,9 +24,18 @@ def create_domains():
     
     # Use dictionary to store domains
     domains = {}
+    # Make sure protected rivalries get scheduled right away so they will never be assigned None
+    protected_matchups = {
+        frozenset(rivalry) for rivalry in PROTECTED_RIVALRIES
+    }
 
     for team1, team2 in POSSIBLE_MATCHUPS:
-        domain = [None]
+        # Protected rivalries must be scheduled
+        if frozenset((team1, team2)) in protected_matchups:
+            # None is not an option. Will ensure this matchup is scheduled
+            domain = []
+        else:
+            domain = [None]
 
         for week in range(1, NUM_WEEKS + 1):
             # team1 hosts team2
@@ -167,4 +176,31 @@ def is_valid_solution(assignment):
     return True
 
 
-        
+### MRV to optimize Backtracking Search ###
+def select_unassigned_variables(assignment, variables, domains):
+    ### Select the unassigned variable with the fewest remaining valid domain values (MRV). ###
+    best_variable = None
+    smallest_domain = float("inf")
+
+    for variable in variables:
+        # Make sure to skip variables that have already been assigned
+        if variable in assignment:
+            continue
+
+        # Count the number of currently valid values
+        valid_values = 0
+
+        for value in domains[variable]:
+            assignment[variable] = value
+
+            if is_consistent(assignment):
+                valid_values += 1
+
+            del assignment[variable]
+
+        # Keep track of the variables with the smallest domain  
+        if valid_values < smallest_domain:
+            smallest_domain = valid_values 
+            best_variable = variable # Variable that currently has the fewest remaining domain values (MRV)
+
+    return best_variable
