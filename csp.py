@@ -204,3 +204,58 @@ def select_unassigned_variables(assignment, variables, domains):
             best_variable = variable # Variable that currently has the fewest remaining domain values (MRV)
 
     return best_variable
+
+
+def order_domain_values(variable, domains):
+    ### Order domain values so that actual game assignments are attempted before None ###
+    # This will sort domains by putting all None values at the end of the list so that they are not selected first
+    # Python sorts False before True, so game assignments will evaluate to False and be placed earlier in the list
+    return sorted(domains[variable], key=lambda value: value is None)
+
+### Backtrack Seach Function ###
+def backtrack(assignment, variables, domains):
+    # Recursively search for a complete, valid schedule using backtracking
+
+    # Check whether every variable has been assigned
+    if len(assignment) == len(variables):
+        if is_valid_solution(assignment):
+            # If every variable has been assigned and the solution is valid, return the assignment
+            return assignment
+        # Return None if solution isn't found
+        return None
+
+    # Select the next variable using MRV (Helper function above)
+    variable = select_unassigned_variables(assignment, variables, domains)
+
+    # Try each possible value for the selected variable
+    for value in order_domain_values(variable, domains):
+        # Temporarily assign the value
+        assignment[variable] = value
+
+        # Check whether the assignment is consistent
+        if is_consistent(assignment):
+            # Recursively attempt to complete the schedule
+            result = backtrack(assignment, variables, domains)
+
+            # Return the solution if one was found
+            if result is not None:
+                return result
+
+        # Assignment isn't consistent, so remove it and try another possibility
+        del assignment[variable]
+
+    # If the for loop exits without returning a solution, no valid assignment was found
+    return None
+
+### Backtracking Search function that will be called from main.py ###
+def backtracking_search():
+    # Initialize and execute the backtracking CSP solver
+
+    variables = create_variables()
+    domains = create_domains()
+
+    # Start with an empty assignment
+    assignment = {}
+
+    # Begin the recursive search
+    return backtrack(assignment, variables, domains)
