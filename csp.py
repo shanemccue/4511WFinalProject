@@ -273,33 +273,52 @@ def is_feasible(assignment, variables):
     return True
 
 ### Forward Checking ###
-def forward_check(assignment, variables, domains):
+def forward_check(assignment, variable, variables, domains):
     # Make a copy of the domains so changes don't affect other search branches
-    updated_domains = {variable: list(domain) for variable, domain in domains.items()}
+    updated_domains = domains.copy()
 
-    # Examine every variable that has not yet been assigned
-    for variable in variables:
-        if variable in assignment:
-            # Variable has been assigned, skip
+    # Get the value assigned to the most recently assigned variable
+    value = assignment[variable]
+
+    # If the matchup was assigned none, no other domain values are directly affected
+    if value is None:
+        return updated_domains
+
+    # Identify the two teams involved in the newly assigned game
+    week, home, away = value
+
+    # Examine only unassigned matchups involving either team
+    for other_variable in variables:
+        # Skip variables that have already been assigned
+        if other_variable in assignment:
             continue
 
-        # Keep track of the values that are still consistent
+        # Skip matchups that don't involve either affected team (Minnesota Vs Iowa cant impact USC vs Oregon and so on..)
+        if home not in other_variable and away not in other_variable:
+            continue
+
+        # Keep track of values that remain consistent
         valid_values = []
 
-        # Test every possible value in this variable's domain
-        for value in updated_domains[variable]:
-            # Temporarily assign this value
-            assignment[variable] = value
+        # Test every possible value in the affected variable's domain
+        for other_value in domains[other_variable]:
+            # None does not create a scheduling conflict
+            if other_value is None:
+                valid_values.append(None)
+                continue
 
-            # Check whether this value is consistent with the current assignment
+            # Temporarily assign this possible matchup
+            assignment[other_variable] = other_value
+
+            # Check whether this assignment is consistent with the current assignment
             if is_consistent(assignment):
-                valid_values.append(value)
+                valid_values.append(other_value)
 
             # Remove the temporary assignment
-            del assignment[variable]
+            del assignment[other_variable]
 
         # Update the domain to contain only valid values
-        updated_domains[variable] = valid_values
+        updated_domains[other_variable] = valid_values
 
         # If a domain becomes empty, this branch cannot produce a solution. Just return None
         if not valid_values:
@@ -331,7 +350,7 @@ def backtrack(assignment, variables, domains):
         # Check whether the assignment is consistent and feasible
         if is_consistent(assignment) and is_feasible(assignment, variables):
             # Perform forward checking to update the remaining domains
-            updated_domains = forward_check(assignment, variables, domains)
+            updated_domains = forward_check(assignment, variable, variables, domains)
 
             # Only continue if forward checking succeeds
             if updated_domains is not None:
