@@ -178,32 +178,11 @@ def is_valid_solution(assignment):
 
 ### MRV to optimize Backtracking Search ###
 def select_unassigned_variables(assignment, variables, domains):
-    ### Select the unassigned variable with the fewest remaining valid domain values (MRV). ###
-    best_variable = None
-    smallest_domain = float("inf")
+    # Get all the variables that haven't been assigned yet
+    unassigned = [variable for variable in variables if variable not in assignment]
 
-    for variable in variables:
-        # Make sure to skip variables that have already been assigned
-        if variable in assignment:
-            continue
-
-        # Count the number of currently valid values
-        valid_values = 0
-
-        for value in domains[variable]:
-            assignment[variable] = value
-
-            if is_consistent(assignment):
-                valid_values += 1
-
-            del assignment[variable]
-
-        # Keep track of the variables with the smallest domain  
-        if valid_values < smallest_domain:
-            smallest_domain = valid_values 
-            best_variable = variable # Variable that currently has the fewest remaining domain values (MRV)
-
-    return best_variable
+    # Select the variable with the smallest remaining domain
+    return min(unassigned, key=lambda variable: len(domains[variable]))
 
 
 def order_domain_values(variable, domains):
