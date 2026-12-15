@@ -212,6 +212,102 @@ def order_domain_values(variable, domains):
     # Python sorts False before True, so game assignments will evaluate to False and be placed earlier in the list
     return sorted(domains[variable], key=lambda value: value is None)
 
+
+### Feasibility Pruning ###
+def is_feasible(assignment, variables):
+    # Check whether every team can still reach its required number of total, home, and away games.
+    # If a team has played 5 games and only 3 unassigned matchups involving that team remain, then
+    # there's no way to finish that schedule. Need to detect these situations and backtrack
+    # Should reduce the time backtrack search would waste continuing to search branches that aren't feasible
+
+    # Track games already assigned to each team
+    games_played = {team: 0 for team in TEAMS} # Same syntax as before
+    home_games = {team: 0 for team in TEAMS}
+    away_games = {team: 0 for team in TEAMS}
+
+    # Track possible remaining matchups for each team
+    remaining_matchups = {team: 0 for team in TEAMS}
+
+    # Count games already assigned
+    for matchup, value in assignment.items():
+        if value is None:
+            # Skip if game not scheduled
+            continue
+
+        week, home, away = value
+
+        games_played[home] += 1
+        games_played[away] += 1
+
+        home_games[home] += 1
+        away_games[away] += 1
+
+    # Count unassigned matchups that could still become games
+    for matchup in variables:
+        # Skip matchups that already have an assignment
+        if matchup in assignment:
+            continue
+
+        team1, team2 = matchup
+
+        remaining_matchups[team1] += 1
+        remaining_matchups[team2] += 1
+
+    # Check whether each team can still reach its requirements
+    for team in TEAMS:
+        # Check total games
+        if games_played[team] + remaining_matchups[team] < GAMES_PER_TEAM:
+            # Team can't possibly reach its scheduling requirements, return False
+            return False
+
+        # Check home games
+        if home_games[team] + remaining_matchups[team] < 4:
+            # Team must have at least 4 home games for valid schedule
+            return False
+
+        # Check away games (same logic as home games)
+        if away_games[team] + remaining_matchups[team] < 4:
+            return False
+
+    # If this point is reached, valid schedule is still feasible so return True
+    return True
+
+### Forward Checking ###
+def forward_check(assignment, variables, domains):
+    # Make a copy of the domains so changes don't affect other search branches
+    updated_domains = {variable: list(domain) for variable, domain in domains.items()}
+
+    # Examine every variable that has not yet been assigned
+    for variable in variables:
+        if variable in assignment:
+            # Variable has been assigned, skip
+            continue
+
+        # Keep track of the values that are still consistent
+        valid_values = []
+
+        # Test every possible value in this variable's domain
+        for value in updated_domains[variable]:
+            # Temporarily assign this value
+            assignment[variable] = value
+
+            # Check whether this value is consistent with the current assignment
+            if is_consistent(assignment):
+                valid_values.append(value)
+
+            # Remove the temporary assignment
+            del assignment[variable]
+
+        # Update the domain to contain only valid values
+        updated_domains[variable] = valid_values
+
+        # If a domain becomes empty, this branch cannot produce a solution. Just return None
+        if not valid_values:
+            return None
+    # Return the updated domains if forward checking succeeds
+    return updated_domains
+
+
 ### Backtrack Seach Function ###
 def backtrack(assignment, variables, domains):
     # Recursively search for a complete, valid schedule using backtracking
@@ -232,19 +328,25 @@ def backtrack(assignment, variables, domains):
         # Temporarily assign the value
         assignment[variable] = value
 
-        # Check whether the assignment is consistent
-        if is_consistent(assignment):
-            # Recursively attempt to complete the schedule
-            result = backtrack(assignment, variables, domains)
+        # Check whether the assignment is consistent and feasible
+        if is_consistent(assignment) and is_feasible(assignment, variables):
+            # Perform forward checking to update the remaining domains
+            updated_domains = forward_check(assignment, variables, domains)
 
-            # Return the solution if one was found
-            if result is not None:
-                return result
+            # Only continue if forward checking succeeds
+            if updated_domains is not None:
+                # Recursively attempt to complete the assignment
+                # Pass in the domains that have already been pruned by forward checking
+                result = backtrack(assignment, variables, updated_domains)
 
-        # Assignment isn't consistent, so remove it and try another possibility
+                # Return the solution if one was found
+                if result is not None:
+                    return result
+
+        # Temporary assignment isn't consistent, so remove it and try another possibility
         del assignment[variable]
 
-    # If the for loop exits without returning a solution, no valid assignment was found
+    # If the for loop exits without returning a solution, no valid assignment was found for this branch
     return None
 
 ### Backtracking Search function that will be called from main.py ###
