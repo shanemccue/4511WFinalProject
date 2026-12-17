@@ -193,7 +193,7 @@ def order_domain_values(variable, domains):
 
 
 ### Feasibility Pruning ###
-def is_feasible(assignment, variables):
+def is_feasible(assignment, variables, domains):
     # Check whether every team can still reach its required number of total, home, and away games.
     # If a team has played 5 games and only 3 unassigned matchups involving that team remain, then
     # there's no way to finish that schedule. Need to detect these situations and backtrack
@@ -204,8 +204,10 @@ def is_feasible(assignment, variables):
     home_games = {team: 0 for team in TEAMS}
     away_games = {team: 0 for team in TEAMS}
 
-    # Track possible remaining matchups for each team
-    remaining_matchups = {team: 0 for team in TEAMS}
+    # Track remaining possible games for each team
+    remaining_games = {team: 0 for team in TEAMS}
+    remaining_home = {team: 0 for team in TEAMS}
+    remaining_away = {team: 0 for team in TEAMS}
 
     # Count games already assigned
     for matchup, value in assignment.items():
@@ -221,7 +223,7 @@ def is_feasible(assignment, variables):
         home_games[home] += 1
         away_games[away] += 1
 
-    # Count unassigned matchups that could still become games
+    # Examine remaining unassigned matchups
     for matchup in variables:
         # Skip matchups that already have an assignment
         if matchup in assignment:
@@ -229,23 +231,42 @@ def is_feasible(assignment, variables):
 
         team1, team2 = matchup
 
-        remaining_matchups[team1] += 1
-        remaining_matchups[team2] += 1
+        # Get the possible scheduled values in this domain
+        possible_values = [value for value in domains[matchup] if value is not None]
+
+        # Check whether this matchup can still be scheduled
+        if possible_values:
+            remaining_games[team1] += 1
+            remaining_games[team2] += 1
+
+        # Check whether either team can still host this matchup
+        if any(value[1] == team1 for value in possible_values):
+            remaining_home[team1] += 1
+
+        if any(value[1] == team2 for value in possible_values):
+            remaining_home[team2] += 1
+
+        # Check whether either team can still play away
+        if any(value[2] == team1 for value in possible_values):
+            remaining_away[team1] += 1
+
+        if any(value[2] == team2 for value in possible_values):
+            remaining_away[team2] += 1
 
     # Check whether each team can still reach its requirements
     for team in TEAMS:
         # Check total games
-        if games_played[team] + remaining_matchups[team] < GAMES_PER_TEAM:
+        if games_played[team] + remaining_games[team] < GAMES_PER_TEAM:
             # Team can't possibly reach its scheduling requirements, return False
             return False
 
         # Check home games
-        if home_games[team] + remaining_matchups[team] < 4:
+        if home_games[team] + remaining_home[team] < 4:
             # Team must have at least 4 home games for valid schedule
             return False
 
         # Check away games (same logic as home games)
-        if away_games[team] + remaining_matchups[team] < 4:
+        if away_games[team] + remaining_away[team] < 4:
             return False
 
     # If this point is reached, valid schedule is still feasible so return True
@@ -327,7 +348,7 @@ def backtrack(assignment, variables, domains):
         assignment[variable] = value
 
         # Check whether the assignment is consistent and feasible
-        if is_consistent(assignment) and is_feasible(assignment, variables):
+        if is_consistent(assignment) and is_feasible(assignment, variables, domains):
             # Perform forward checking to update the remaining domains
             updated_domains = forward_check(assignment, variable, variables, domains)
 
