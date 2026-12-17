@@ -50,72 +50,43 @@ def create_domains():
     return domains
 
 ### Constraint Checking ###
-def is_consistent(assignment):
+def is_consistent(variable, value, stats):
     # Check whether a partial assignment violates any hard scheduling constraints
 
-    # Track the number of games for each team
-    games_played = {team: 0 for team in TEAMS} # Creates a dictionary where every team (key) is given the value of 0
+    # Unscheduled matchup can't create a conflict
+    if value is None:
+        return True
 
-    # Track home and away games (Same syntax as above)
-    home_games = {team: 0 for team in TEAMS}
-    away_games = {team: 0 for team in TEAMS}
+    week, home, away = value
 
-    # Track which teams are already playing each week
-    weekly_teams = set() # Create an empty set
+    # Verify the assigned teams match the variable
+    if {home, away} != set(variable):
+        return False
 
-    for matchup, value in assignment.items():
-        # None means this matchup is not scheduled
-        if value is None:
-            continue
+    # Verify that the week is valid
+    if week < 1 or week > NUM_WEEKS:
+        return False
 
-        # Value assignment follows the structure: (week, home, away)
-        # Ex: (10, "OSU", "MICH") means Ohio State is hosting Michigan in week 10 of the conference schedule
-        week, home, away = value 
+    # Check whether either team already plays this week
+    weekly_teams = stats["weekly_teams"][week]
 
-        # Verify the assigned teams match the variable
-        if {home, away} != set(matchup):
-            return False
+    if home in weekly_teams or away in weekly_teams:
+        # Can't play more than once in a single week
+        return False 
 
-        # Verify if the week is valid 
-        # Valid weeks are (1-10)
-        if week <= 0 or week > NUM_WEEKS:
-            return False
+    # Check whether either team would exceed its games_played limit
+    if stats["games_played"][home] >= GAMES_PER_TEAM:
+        return False
+    if stats["games_played"][away] >= GAMES_PER_TEAM:
+        return False
 
-        # Check whether either team already has a game scheduled during this week
-        if (home, week) in weekly_teams:
-            return False
+    # Check home and away game limits (Can't play more than 5 home or away games)
+    if stats["home_games"][home] >= 5:
+        return False
+    if stats["away_games"][away] >= 5:
+        return False
 
-        # Check other direction
-        if (away, week) in weekly_teams:
-            return False
-
-        # Add these teams to set for the week
-        weekly_teams.add((home, week))
-        weekly_teams.add((away, week))
-
-        # Update game counts
-        games_played[home] += 1
-        games_played[away] += 1
-
-        home_games[home] += 1
-        away_games[away] += 1
-
-        # No team can exceed 9 total games
-        if games_played[home] > GAMES_PER_TEAM:
-            return False
-
-        if games_played[away] > GAMES_PER_TEAM:
-            return False
-
-        # With 9 games, each team must play 4 or 5 home games
-        # and 4 or 5 away games (should never exceed 5 for either)
-        if home_games[home] > 5 or away_games[home] > 5:
-            return False
-        if home_games[away] > 5 or away_games[away] > 5:
-            return False
-
-    # If this point is reached without triggering False, the partial assignment
-    # does not violate any hard constraints, return True
+    # If this point of function is reached, new candidate assignment is consistent
     return True
 
 
@@ -127,30 +98,46 @@ def is_valid_solution(assignment):
     if set(assignment.keys()) != set(POSSIBLE_MATCHUPS):
         return False
 
-    # Check all constraints that apply to partial schedules
-    if not is_consistent(assignment):
-        return False
-
     # Count games and home/away games for each team
     games_played = {team: 0 for team in TEAMS}
     home_games = {team: 0 for team in TEAMS}
     away_games = {team: 0 for team in TEAMS}
 
+    # Track which teams are playing each week
+    weekly_teams = {week: set() for week in range(1, NUM_WEEKS + 1)}
+
     scheduled_matchups = set()
 
-    # Process every assigned matchup first
+    # Examine every assigned matchup
     for matchup, value in assignment.items():
         if value is None:
             continue
 
         week, home, away = value
 
+        # Verify the assigned teams match the matchup variable
+        if {home, away} != set(matchup):
+            return False
+
+        # Verify the week is valid
+        if week < 1 or week > NUM_WEEKS:
+            return False
+
+        # Check whether either team already has a game that week
+        if home in weekly_teams[week] or away in weekly_teams[week]:
+            return False
+
+        # Record the teams playing this week
+        weekly_teams[week].add(home)
+        weekly_teams[week].add(away)
+
+        # Update the total game counts
         games_played[home] += 1
         games_played[away] += 1
-
+        # Update home and away game counts
         home_games[home] += 1
         away_games[away] += 1
-
+        # Record the scheduled matchup
         scheduled_matchups.add(frozenset(matchup))
 
     # Check each team's total games and home/away balance
@@ -199,7 +186,8 @@ def initialize_stats():
     stats = {
         "games_played": {team: 0 for team in TEAMS},
         "home_games": {team: 0 for team in TEAMS},
-        "away_games": {team: 0 for team in TEAMS}
+        "away_games": {team: 0 for team in TEAMS},
+        "weekly_teams": {week: set() for week in range(1, NUM_WEEKS + 1)} # Tracks which teams have already been assigned a game during each week
     }
 
     return stats
@@ -220,6 +208,10 @@ def add_game_to_stats(stats, value):
     stats["home_games"][home] += 1
     stats["away_games"][away] += 1
 
+    # Track teams playing during this week
+    stats["weekly_teams"][week].add(home)
+    stats["weekly_teams"][week].add(away)
+
 
 # Helper function for games played bookkeeping
 # Does the exact opposite of add_game_to_stats
@@ -237,6 +229,10 @@ def remove_game_from_stats(stats, value):
     # Reverse home and away games
     stats["home_games"][home] -= 1
     stats["away_games"][away] -= 1
+
+    # Remove teams from this week
+    stats["weekly_teams"][week].remove(home)
+    stats["weekly_teams"][week].remove(away)
 
 
 ### Feasibility Pruning ###
@@ -383,28 +379,26 @@ def backtrack(assignment, variables, domains, stats):
         # Temporarily assign the value
         assignment[variable] = value
 
-        #Update statistics for the new assignment
-        add_game_to_stats(stats, value)
+        # Check consistency before updating statistics
+        if is_consistent(variable, value, stats):
 
-        # Check whether the assignment is consistent and feasible
-        if is_consistent(assignment) and is_feasible(assignment, variables, domains, stats):
-            # Perform forward checking to update the remaining domains
-            updated_domains = forward_check(assignment, variable, variables, domains)
+            # Assignment is consistent, so update statistics
+            add_game_to_stats(stats, value)
 
-            # Only continue if forward checking succeeds
-            if updated_domains is not None:
-                # Recursively attempt to complete the assignment
-                # Pass in the domains that have already been pruned by forward checking
-                result = backtrack(assignment, variables, updated_domains, stats)
+            # Check whether the schedule is still feasbile
+            if is_feasible(assignment, variables, domains, stats):
+                updated_domains = forward_check(assignment, variable, variables, domains)
 
-                # Return the solution if one was found
-                if result is not None:
-                    return result
+                if updated_domains is not None:
+                    result = backtrack(assignment, variables, updated_domains, stats)
 
-        # Reverse the statistics update when backtracking
-        remove_game_from_stats(stats, value)
+                    if result is not None:
+                        return result
 
-        # Temporary assignment isn't consistent, so remove it and try another possibility
+            # Remove the statistics update when backtracking (if branch fails)
+            remove_game_from_stats(stats, value)
+
+        # Remove the temporary assignment
         del assignment[variable]
 
     # If the for loop exits without returning a solution, no valid assignment was found for this branch
