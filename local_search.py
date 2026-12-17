@@ -116,3 +116,41 @@ def evaluate_schedule(schedule):
         "away_penalty": away_penalty,
         "travel_penalty": travel_penalty
     }
+
+def calculate_objective_score(penalties, baseline_penalties, weights=None):
+    # Assign equal weights if none are provided
+    if weights is None:
+        # Default to equal importance between all 3
+        # Weights parameter will allow for control in how important each category is
+        weights = {
+            "bye_penalty": 1 / 3,
+            "away_penalty": 1 / 3,
+            "travel_penalty": 1 / 3
+        }
+
+    # Normalize each penalty against the initial schedule
+    # Otherwise, travel distance would completely dominate the other penalty scores
+    normalized_bye = (
+        penalties["bye_penalty"] /
+        max(1, baseline_penalties["bye_penalty"])
+    )
+
+    normalized_away = (
+        penalties["away_penalty"] /
+        max(1, baseline_penalties["away_penalty"])
+    )
+
+    normalized_travel = (
+        penalties["travel_penalty"] /
+        max(1, baseline_penalties["travel_penalty"])
+    )
+
+    # Calculate the weighted objective score
+    score = (
+        weights["bye_penalty"] * normalized_bye +
+        weights["away_penalty"] * normalized_away +
+        weights["travel_penalty"] * normalized_travel
+    )
+    # Lower scores will equate to a more desirable schedule
+    # Goal will be to minimize schedule penalty
+    return score

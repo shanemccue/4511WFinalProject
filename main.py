@@ -2,7 +2,7 @@ import time
 
 from csp import backtracking_search
 from teams import TEAMS, NUM_WEEKS, GAMES_PER_TEAM, TOTAL_GAMES
-from local_search import evaluate_schedule
+from local_search import (evaluate_schedule, calculate_objective_score)
 
 # File that runs CSP solver
 
@@ -26,13 +26,20 @@ def main():
     print("\nValid schedule found!!")
     print(f"Execution time: {end_time - start_time:.2f} seconds")
 
-    # Evaluate the schedule's soft constraints
+    # Evaluate the initial schedule
     penalties = evaluate_schedule(schedule)
+
+    # Use the initial schedule as our baseline
+    baseline_penalties = penalties.copy()
+
+    # Calculate the initial objective score
+    score = calculate_objective_score(penalties, baseline_penalties)
 
     print("\n--- Schedule Quality ---")
     print(f"Bye-week penalty: {penalties['bye_penalty']}")
     print(f"Consecutive away penalty: {penalties['away_penalty']}")
     print(f"Travel distance: {penalties['travel_penalty']:.2f} miles")
+    print(f"Objective score: {score:.4f}")
 
     # Print the schedule one week at a time
     for week in range(1, NUM_WEEKS + 1):
