@@ -204,37 +204,58 @@ def initialize_stats():
 
     return stats
 
+# Helper function for games played bookkeeping
+def add_game_to_stats(stats, value):
+    # Don't update statistics if the game is unscheduled
+    if value is None:
+        return
+
+    week, home, away = value
+
+    # Update total games played
+    stats["games_played"][home] += 1
+    stats["games_played"][away] += 1
+
+    # Update home and away games
+    stats["home_games"][home] += 1
+    stats["away_games"][away] += 1
+
+
+# Helper function for games played bookkeeping
+# Does the exact opposite of add_game_to_stats
+def remove_game_from_stats(stats, value):
+    # Do not update statistics if the game is unscheduled. 
+    if value is None:
+        return
+
+    week, home, away = value
+
+    # Reverse total games played
+    stats["games_played"][home] -= 1
+    stats["games_played"][away] -= 1
+
+    # Reverse home and away games
+    stats["home_games"][home] -= 1
+    stats["away_games"][away] -= 1
+
 
 ### Feasibility Pruning ###
-def is_feasible(assignment, variables, domains):
+def is_feasible(assignment, variables, domains, stats):
     # Check whether every team can still reach its required number of total, home, and away games.
     # If a team has played 5 games and only 3 unassigned matchups involving that team remain, then
     # there's no way to finish that schedule. Need to detect these situations and backtrack
     # Should reduce the time backtrack search would waste continuing to search branches that aren't feasible
 
-    # Track games already assigned to each team
-    games_played = {team: 0 for team in TEAMS} # Same syntax as before
-    home_games = {team: 0 for team in TEAMS}
-    away_games = {team: 0 for team in TEAMS}
+    games_played = stats["games_played"] # directly reference statistics
+    home_games = stats["home_games"]
+    away_games = stats["away_games"]
 
     # Track remaining possible games for each team
     remaining_games = {team: 0 for team in TEAMS}
     remaining_home = {team: 0 for team in TEAMS}
     remaining_away = {team: 0 for team in TEAMS}
 
-    # Count games already assigned
-    for matchup, value in assignment.items():
-        if value is None:
-            # Skip if game not scheduled
-            continue
-
-        week, home, away = value
-
-        games_played[home] += 1
-        games_played[away] += 1
-
-        home_games[home] += 1
-        away_games[away] += 1
+    
 
     # Examine remaining unassigned matchups
     for matchup in variables:
@@ -343,7 +364,7 @@ def forward_check(assignment, variable, variables, domains):
 
 
 ### Backtrack Seach Function ###
-def backtrack(assignment, variables, domains):
+def backtrack(assignment, variables, domains, stats):
     # Recursively search for a complete, valid schedule using backtracking
 
     # Check whether every variable has been assigned
@@ -362,8 +383,11 @@ def backtrack(assignment, variables, domains):
         # Temporarily assign the value
         assignment[variable] = value
 
+        #Update statistics for the new assignment
+        add_game_to_stats(stats, value)
+
         # Check whether the assignment is consistent and feasible
-        if is_consistent(assignment) and is_feasible(assignment, variables, domains):
+        if is_consistent(assignment) and is_feasible(assignment, variables, domains, stats):
             # Perform forward checking to update the remaining domains
             updated_domains = forward_check(assignment, variable, variables, domains)
 
@@ -371,11 +395,14 @@ def backtrack(assignment, variables, domains):
             if updated_domains is not None:
                 # Recursively attempt to complete the assignment
                 # Pass in the domains that have already been pruned by forward checking
-                result = backtrack(assignment, variables, updated_domains)
+                result = backtrack(assignment, variables, updated_domains, stats)
 
                 # Return the solution if one was found
                 if result is not None:
                     return result
+
+        # Reverse the statistics update when backtracking
+        remove_game_from_stats(stats, value)
 
         # Temporary assignment isn't consistent, so remove it and try another possibility
         del assignment[variable]
@@ -393,5 +420,8 @@ def backtracking_search():
     # Start with an empty assignment
     assignment = {}
 
+    # Initialize team statistics
+    stats = initialize_stats() # Avoid having to do this over and over
+
     # Begin the recursive search
-    return backtrack(assignment, variables, domains)
+    return backtrack(assignment, variables, domains, stats)
