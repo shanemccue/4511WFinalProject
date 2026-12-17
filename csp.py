@@ -300,22 +300,24 @@ def forward_check(assignment, variable, variables, domains):
         # Keep track of values that remain consistent
         valid_values = []
 
-        # Test every possible value in the affected variable's domain
         for other_value in domains[other_variable]:
             # None does not create a scheduling conflict
             if other_value is None:
                 valid_values.append(None)
                 continue
 
-            # Temporarily assign this possible matchup
-            assignment[other_variable] = other_value
+            other_week, other_home, other_away = other_value
 
-            # Check whether this assignment is consistent with the current assignment
-            if is_consistent(assignment):
-                valid_values.append(other_value)
+            # Check whether either team is already playing that week 
+            if other_week == week:
+                if home in (other_home, other_away):
+                    continue
 
-            # Remove the temporary assignment
-            del assignment[other_variable]
+                if away in (other_home, other_away):
+                    continue
+
+            # This assignment does not conflict with the newly scheduled game
+            valid_values.append(other_value)
 
         # Update the domain to contain only valid values
         updated_domains[other_variable] = valid_values
