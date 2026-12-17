@@ -192,6 +192,19 @@ def order_domain_values(variable, domains):
     return sorted(domains[variable], key=lambda value: value is None)
 
 
+# Helper function that initializes game counts for every team
+# Doing this rather than recalculating # of games played by each team every time is_feasbile() is called 
+# should improve efficiency of CSP solver
+def initialize_stats():
+    stats = {
+        "games_played": {team: 0 for team in TEAMS},
+        "home_games": {team: 0 for team in TEAMS},
+        "away_games": {team: 0 for team in TEAMS}
+    }
+
+    return stats
+
+
 ### Feasibility Pruning ###
 def is_feasible(assignment, variables, domains):
     # Check whether every team can still reach its required number of total, home, and away games.
