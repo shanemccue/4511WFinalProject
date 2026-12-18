@@ -1,8 +1,8 @@
 import time
 
-from csp import backtracking_search
+from csp import (backtracking_search, is_valid_solution)
 from teams import TEAMS, NUM_WEEKS, GAMES_PER_TEAM, TOTAL_GAMES
-from local_search import (evaluate_schedule, calculate_objective_score)
+from local_search import (evaluate_schedule, calculate_objective_score, hill_climbing, print_bye_distribution)
 
 # File that runs CSP solver
 
@@ -26,26 +26,36 @@ def main():
     print("\nValid schedule found!!")
     print(f"Execution time: {end_time - start_time:.2f} seconds")
 
-    # Evaluate the initial schedule
+    # Evaluate the initial CSP schedule
     penalties = evaluate_schedule(schedule)
 
-    # Use the initial schedule as our baseline
+    # Save the original penalties as the baseline
     baseline_penalties = penalties.copy()
 
-    # Calculate the initial objective score
-    score = calculate_objective_score(penalties, baseline_penalties)
+    # Run hill climbing for local search optimization
+    print("\nStarting local search...")
+
+    optimized_schedule = hill_climbing(schedule, baseline_penalties)
+
+    print_bye_distribution(optimized_schedule)
+
+    #Evaluate the optimized schedule
+    optimized_penalties = evaluate_schedule(optimized_schedule)
+
+    optimized_score = calculate_objective_score(optimized_penalties, baseline_penalties)
+
 
     print("\n--- Schedule Quality ---")
-    print(f"Bye-week penalty: {penalties['bye_penalty']}")
-    print(f"Consecutive away penalty: {penalties['away_penalty']}")
-    print(f"Travel distance: {penalties['travel_penalty']:.2f} miles")
-    print(f"Objective score: {score:.4f}")
+    print(f"Bye-week penalty: {optimized_penalties['bye_penalty']}")
+    print(f"Consecutive away penalty: {optimized_penalties['away_penalty']}")
+    print(f"Travel distance: {optimized_penalties['travel_penalty']:.2f} miles")
+    print(f"Objective score: {optimized_score:.4f}")
 
     # Print the schedule one week at a time
     for week in range(1, NUM_WEEKS + 1):
         print(f"\n--- Week {week} ---")
 
-        for matchup, value in schedule.items():
+        for matchup, value in optimized_schedule.items():
             if value is None:
                 continue
 
