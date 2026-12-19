@@ -20,7 +20,7 @@ The program will:
 2. Display the schedule generation execution time.
 3. Run local search to explore valid neighboring schedules.
 4. Evaluate potential improvements using the objective function.
-5. Display optimization progress and the resulting objective scores.
+5. Display optimization progress, bye-week distribution, and the resulting objective scores.
 
 ## Project Structure
 
